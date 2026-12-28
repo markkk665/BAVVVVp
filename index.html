@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SUNSET BAY — Open World</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b1020; font-family: "Segoe UI", system-ui, sans-serif; color: #f8fafc;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+
+    /* Start Screen */
+    #startScreen {
+      position: fixed; inset: 0; z-index: 50;
+      background: radial-gradient(circle at 50% 35%, rgba(30, 58, 138, 0.92), rgba(7, 10, 20, 0.98));
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      text-align: center; padding: 24px;
+    }
+    #startScreen h1 {
+      font-size: clamp(2.2rem, 5vw, 3.8rem); letter-spacing: 2px; font-weight: 900;
+      background: linear-gradient(90deg, #38bdf8, #facc15, #fb7185);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    #startScreen p { color: #cbd5e1; max-width: 620px; font-size: 1rem; line-height: 1.5; }
+    #playBtn {
+      padding: 14px 40px; font-size: 1.15rem; font-weight: 800; border: none; border-radius: 14px;
+      background: linear-gradient(135deg, #2563eb, #06b6d4); color: #fff; cursor: pointer;
+      box-shadow: 0 12px 30px rgba(6, 182, 212, 0.35); transition: transform 0.15s;
+    }
+    #playBtn:hover { transform: scale(1.05); }
+
+    /* HUD */
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+    .hud-top-left {
+      position: absolute; top: 14px; left: 14px;
+      background: rgba(10, 15, 28, 0.8); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 14px; padding: 12px 14px; width: 230px; backdrop-filter: blur(8px);
+    }
+    .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 0.78rem; font-weight: 700; }
+    .bar-bg { flex: 1; height: 9px; background: rgba(255,255,255,0.14); border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width 0.15s; }
+    #moneyVal { font-size: 1.25rem; font-weight: 900; color: #4ade80; margin-top: 4px; }
+    #weaponBox { font-size: 0.82rem; color: #e2e8f0; margin-top: 4px; display: flex; justify-content: space-between; }
+
+    .hud-top-right {
+      position: absolute; top: 14px; right: 14px;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+    }
+    #minimap {
+      width: 170px; height: 122px; border-radius: 12px;
+      border: 2px solid rgba(255,255,255,0.22); background: rgba(10, 15, 28, 0.88);
+    }
+    #missionCard {
+      background: rgba(10, 15, 28, 0.82); border: 1px solid rgba(250, 204, 21, 0.35);
+      border-radius: 12px; padding: 9px 12px; width: 230px; font-size: 0.8rem; color: #fef08a;
+    }
+
+    #promptBox {
+      position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
+      background: rgba(10, 15, 28, 0.9); border: 1px solid rgba(56, 189, 248, 0.6);
+      padding: 10px 20px; border-radius: 12px; font-size: 0.95rem; font-weight: 700;
+      display: none; pointer-events: auto; cursor: pointer;
+    }
+    #basketHud {
+      position: absolute; bottom: 20px; left: 16px;
+      background: rgba(10, 15, 28, 0.86); border: 1px solid rgba(74, 222, 128, 0.45);
+      border-radius: 12px; padding: 10px 14px; font-size: 0.85rem; display: none;
+    }
+    #toast {
+      position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(56,189,248,0.5);
+      padding: 9px 18px; border-radius: 10px; font-size: 0.9rem; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s; z-index: 40;
+    }
+    .controls-hint {
+      position: absolute; bottom: 16px; right: 16px;
+      font-size: 0.75rem; color: rgba(255,255,255,0.72);
+      background: rgba(10, 15, 28, 0.65); padding: 7px 10px; border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="startScreen">
+    <h1>SUNSET BAY: OPEN WORLD</h1>
+    <p>
+      Велика карта 4200×3000: Вілла з дружиною Оленою та собакою Рексом, спорткари, катер біля пірсу,
+      реалістичний супермаркет <b>Walmart</b> із полицями, цінниками, касирами й покупцями, а також магазин зброї <b>AMMU-NATION</b>.
+    </p>
+    <button id="playBtn">▶ ІГРАТИ</button>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="hud-top-left">
+      <div class="bar-row"><span>HP</span><div class="bar-bg"><div id="hpBar" class="bar-fill" style="width:100%;background:#ef4444;"></div></div></div>
+      <div class="bar-row"><span>БР</span><div class="bar-bg"><div id="armBar" class="bar-fill" style="width:50%;background:#38bdf8;"></div></div></div>
+      <div class="bar-row"><span>СТ</span><div class="bar-bg"><div id="stamBar" class="bar-fill" style="width:100%;background:#facc15;"></div></div></div>
+      <div id="moneyVal">$1,200</div>
+      <div id="weaponBox"><span id="weaponName">Кулаки</span><span id="ammoVal">—</span></div>
+    </div>
+
+    <div class="hud-top-right">
+      <canvas id="minimap" width="170" height="122"></canvas>
+      <div id="missionCard">🎯 Місія: Зайди в Walmart (E), купи їжу та сплати на касі!</div>
+    </div>
+
+    <div id="basketHud">🛒 Кошик: <b id="basketCount">0</b> шт. • Сума: <b id="basketSum">$0</b></div>
+    <div id="promptBox"></div>
+    <div class="controls-hint">WASD / Стрілки — рух • Shift — біг • E — дія • ЛКМ/Пробіл — стрільба • R — перезарядка</div>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const miniCanvas = document.getElementById("minimap");
+  const mctx = miniCanvas.getContext("2d");
+
+  const ui = {
+    start: document.getElementById("startScreen"),
+    playBtn: document.getElementById("playBtn"),
+    hud: document.getElementById("hud"),
+    hpBar: document.getElementById("hpBar"),
+    armBar: document.getElementById("armBar"),
+    stamBar: document.getElementById("stamBar"),
+    money: document.getElementById("moneyVal"),
+    weaponName: document.getElementById("weaponName"),
+    ammo: document.getElementById("ammoVal"),
+    mission: document.getElementById("missionCard"),
+    prompt: document.getElementById("promptBox"),
+    basketHud: document.getElementById("basketHud"),
+    basketCount: document.getElementById("basketCount"),
+    basketSum: document.getElementById("basketSum"),
+    toast: document.getElementById("toast")
+  };
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  const WORLD_W = 4200, WORLD_H = 3000;
+  const SEA_Y = 2480;
+
+  let started = false;
+  let scene = "city"; // "city" | "walmart" | "ammu"
+  let time = 0;
+  let toastTimer = 0;
+  let promptAction = null;
+
+  const keys = {};
+  const mouse = { x: canvas.width / 2, y: canvas.height / 2, down: false };
+
+  function showToast(msg) {
+    ui.toast.textContent = msg;
+    ui.toast.style.opacity = "1";
+    toastTimer = 2.6;
+  }
+
+  // Player (blocky articulated Black character)
+  const player = {
+    x: 680, y: 740, vx: 0, vy: 0, angle: 0, walkPhase: 0,
+    hp: 100, maxHp: 100, armor: 50, stamina: 100, money: 1200,
+    weapon: "Кулаки", ammo: 0, maxAmmo: 0, reloadTimer: 0, shootCD: 0,
+    inVehicle: null, returnPos: { x: 1450, y: 760 },
+    basket: [],
+    missions: { boughtFood: false, boughtGun: false, droveCar: false, sailedBoat: false }
+  };
+
+  // Buildings
+  const buildings = [
+    { id: "villa", name: "Твій Дім", x: 380, y: 360, w: 340, h: 240, color: "#f1f5f9", roof: "#9a3412", door: { x: 550, y: 615 } },
+    { id: "walmart", name: "WALMART", x: 1180, y: 360, w: 540, h: 280, color: "#9c6f44", roof: "#6b4f35", door: { x: 1450, y: 655 } },
+    { id: "vons", name: "VONS", x: 1860, y: 380, w: 420, h: 260, color: "#c29b7a", roof: "#8d6e63", door: { x: 2070, y: 655 } },
+    { id: "ammu", name: "AMMU-NATION", x: 2520, y: 390, w: 360, h: 250, color: "#334155", roof: "#1e293b", door: { x: 2700, y: 655 } },
+    { id: "rodeo1", name: "Breguet", x: 1200, y: 1220, w: 300, h: 240, color: "#e2e8f0", roof: "#0f766e", door: null },
+    { id: "rodeo2", name: "FERRE", x: 1580, y: 1220, w: 320, h: 240, color: "#f8fafc", roof: "#115e59", door: null },
+    { id: "cityhall", name: "SUNSET PLAZA", x: 2220, y: 1200, w: 420, h: 280, color: "#cbd5e1", roof: "#475569", door: null }
+  ];
+
+  // Family NPCs at Villa
+  const wife = { x: 640, y: 660, color: "#ec4899" };
+  const dog = { x: 600, y: 685, phase: 0 };
+
+  // Vehicles (sports cars + boat)
+  const vehicles = [
+    { type: "car", name: "Red Viper GT", x: 820, y: 660, angle: 0, speed: 0, color: "#dc2626", w: 96, h: 48 },
+    { type: "car", name: "Cyan Apex GT", x: 1460, y: 780, angle: 0, speed: 0, color: "#0284c7", w: 96, h: 48 },
+    { type: "car", name: "Gold Bolt GT", x: 2050, y: 980, angle: Math.PI, speed: 0, color: "#eab308", w: 96, h: 48 },
+    { type: "boat", name: "Катер WaveRunner", x: 2050, y: 2630, angle: 0, speed: 0, color: "#f8fafc", w: 126, h: 52 }
+  ];
+
+  // Pedestrians
+  const peds = Array.from({ length: 18 }, (_, i) => ({
+    x: 900 + Math.random() * 2400,
+    y: 860 + Math.random() * 1400,
+    vx: (Math.random() - 0.5) * 70,
+    vy: (Math.random() - 0.5) * 70,
+    color: ["#38bdf8", "#f472b6", "#4ade80", "#fbbf24", "#a78bfa", "#fb7185"][i % 6],
+    phase: Math.random() * Math.PI * 2
+  }));
+
+  // Palm trees
+  const palms = [];
+  for (let i = 0; i < 42; i++) {
+    palms.push({
+      x: 160 + Math.random() * (WORLD_W - 320),
+      y: i < 16 ? SEA_Y - 120 - Math.random() * 140 : 120 + Math.random() * 2000
+    });
+  }
+
+  // Bullets
+  const bullets = [];
+
+  // WALMART INTERIOR DATA (1400x900)
+  const WM = { w: 1400, h: 900 };
+  const wmShelves = [
+    { x: 180, y: 150, w: 300, h: 70, name: "Яблука", price: 6, hp: 18, color: "#ef4444" },
+    { x: 180, y: 290, w: 300, h: 70, name: "Хліб і випічка", price: 8, hp: 22, color: "#f59e0b" },
+    { x: 180, y: 430, w: 300, h: 70, name: "Молоко і сир", price: 12, hp: 25, color: "#38bdf8" },
+    { x: 600, y: 150, w: 300, h: 70, name: "Бургер", price: 15, hp: 35, color: "#d97706" },
+    { x: 600, y: 290, w: 300, h: 70, name: "Стейк", price: 28, hp: 55, color: "#b91c1c" },
+    { x: 600, y: 430, w: 300, h: 70, name: "Енергетик", price: 10, hp: 15, color: "#22c55e" }
+  ];
+  const wmCashiers = [
+    { x: 1120, y: 210, name: "Каса #1" },
+    { x: 1120, y: 390, name: "Каса #2" },
+    { x: 1120, y: 570, name: "Каса #3" }
+  ];
+  const wmShoppers = Array.from({ length: 11 }, (_, i) => ({
+    x: 240 + Math.random() * 760,
+    y: 220 + Math.random() * 520,
+    tx: 240 + Math.random() * 760,
+    ty: 220 + Math.random() * 520,
+    color: ["#f472b6", "#60a5fa", "#34d399", "#fbbf24", "#c084fc"][i % 5],
+    basket: i % 2 === 0
+  }));
+
+  // AMMU-NATION INTERIOR DATA (1100x720)
+  const AM = { w: 1100, h: 720 };
+  const amItems = [
+    { x: 180, y: 200, w: 210, h: 70, name: "Пістолет 9мм", price: 250, ammo: 15, color: "#94a3b8" },
+    { x: 440, y: 200, w: 210, h: 70, name: "Дробовик", price: 550, ammo: 8, color: "#f97316" },
+    { x: 700, y: 200, w: 210, h: 70, name: "Автомат М4", price: 900, ammo: 30, color: "#38bdf8" },
+    { x: 440, y: 420, w: 210, h: 70, name: "Бронежилет +50", price: 180, armor: 50, color: "#22d3ee" }
+  ];
+
+  // Input
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (k === "e" && promptAction && started) promptAction();
+    if (k === "r" && started && player.maxAmmo > 0 && player.reloadTimer <= 0) {
+      player.reloadTimer = 1.0;
+      showToast("🔄 Перезарядка...");
+    }
+    if (k === " " && started && scene === "city" && !player.inVehicle) tryShoot();
+  });
+  window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+  canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  canvas.addEventListener("mousedown", () => {
+    mouse.down = true;
+    if (started && scene === "city" && !player.inVehicle) tryShoot();
+  });
+  window.addEventListener("mouseup", () => { mouse.down = false; });
+
+  ui.prompt.addEventListener("click", () => { if (promptAction) promptAction(); });
+  ui.playBtn.addEventListener("click", () => {
+    started = true;
+    ui.start.style.display = "none";
+    ui.hud.style.display = "block";
+    showToast("Ласкаво просимо до Sunset Bay!");
+  });
+
+  function tryShoot() {
+    if (player.weapon === "Кулаки" || player.reloadTimer > 0 || player.shootCD > 0) return;
+    if (player.ammo <= 0) {
+      showToast("Немає патронів! Натисни R");
+      return;
+    }
+    player.ammo -= 1;
+    player.shootCD = player.weapon === "Автомат М4" ? 0.12 : 0.28;
+    const speed = 980;
+    bullets.push({
+      x: player.x + Math.cos(player.angle) * 26,
+      y: player.y + Math.sin(player.angle) * 26,
+      vx: Math.cos(player.angle) * speed,
+      vy: Math.sin(player.angle) * speed,
+      life: 0.9
+    });
+  }
+
+  function updateMissionText() {
+    if (!player.missions.boughtFood) ui.mission.textContent = "🎯 Місія 1: Зайди в WALMART (E), візьми їжу й сплати на касі";
+    else if (!player.missions.boughtGun) ui.mission.textContent = "🎯 Місія 2: Зайди в AMMU-NATION (E) і купи зброю";
+    else if (!player.missions.droveCar) ui.mission.textContent = "🎯 Місія 3: Сядь у спорткар (E) та проїдь містом";
+    else if (!player.missions.sailedBoat) ui.mission.textContent = "🎯 Місія 4: Пливи на катері біля пірсу (E)";
+    else ui.mission.textContent = "🏆 Усі місії виконано! Вільно гуляй Sunset Bay!";
+  }
+
+  // Draw articulated blocky Black character
+  function drawPlayer(x, y, angle, walkPhase) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    const swing = Math.sin(walkPhase) * 6;
+
+    // Shadow
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.beginPath(); ctx.ellipse(0, 6, 18, 12, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Sneakers / legs
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(-10, -10 + swing * 0.4, 8, 20);
+    ctx.fillRect(2, -10 - swing * 0.4, 8, 20);
+
+    // Arms (dark brown skin + white sleeves)
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(-18, -9 - swing * 0.5, 9, 14);
+    ctx.fillRect(9, -9 + swing * 0.5, 9, 14);
+    ctx.fillStyle = "#5c3a21";
+    ctx.fillRect(-17, 2 - swing * 0.5, 7, 7);
+    ctx.fillRect(10, 2 + swing * 0.5, 7, 7);
+
+    // Navy varsity jacket torso
+    ctx.fillStyle = "#1e3a8a";
+    ctx.fillRect(-12, -12, 24, 20);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(-3, -12, 6, 20);
+
+    // Head (rich dark brown skin + fade hair)
+    ctx.fillStyle = "#5c3a21";
+    ctx.fillRect(-10, -18, 20, 18);
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(-10, -19, 20, 6);
+
+    // Held weapon
+    if (player.weapon !== "Кулаки") {
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(12, 0, 16, 5);
+    }
+    ctx.restore();
+  }
+
+  // Glossy wide-body sports car matching reference
+  function drawSportsCar(v) {
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    ctx.rotate(v.angle);
+    if (v.type === "boat") {
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.beginPath(); ctx.ellipse(0, 6, v.w / 2 + 4, v.h / 2 + 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.moveTo(-v.w / 2, -v.h / 2 + 6);
+      ctx.lineTo(v.w / 2 - 28, -v.h / 2 + 4);
+      ctx.quadraticCurveTo(v.w / 2 + 10, 0, v.w / 2 - 28, v.h / 2 - 4);
+      ctx.lineTo(-v.w / 2, v.h / 2 - 6);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#0284c7";
+      ctx.fillRect(-20, -14, 48, 28);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-10, -10, 22, 20);
+      ctx.restore();
+      return;
+    }
+
+    // Shadow
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    ctx.beginPath(); ctx.roundRect(-v.w/2 - 2, -v.h/2 + 4, v.w + 4, v.h + 2, 16); ctx.fill();
+
+    // Wheels
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(-34, -26, 20, 7); ctx.fillRect(16, -26, 20, 7);
+    ctx.fillRect(-34, 19, 20, 7);  ctx.fillRect(16, 19, 20, 7);
+
+    // Wide-body shell
+    const grad = ctx.createLinearGradient(0, -v.h/2, 0, v.h/2);
+    grad.addColorStop(0, v.color);
+    grad.addColorStop(0.5, "#ffffff44");
+    grad.addColorStop(1, v.color);
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.roundRect(-v.w/2, -v.h/2, v.w, v.h, 14); ctx.fill();
+
+    // Dual hood vents
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(16, -13, 16, 8);
+    ctx.fillRect(16, 5, 16, 8);
+
+    // Windshield & cabin
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath(); ctx.roundRect(-24, -17, 36, 34, 8); ctx.fill();
+    ctx.fillStyle = "rgba(56,189,248,0.28)";
+    ctx.fillRect(-14, -13, 22, 26);
+
+    // Rear spoiler
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(-v.w/2 + 2, -23, 7, 46);
+
+    // Headlights & taillights
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(v.w/2 - 5, -18, 5, 9);
+    ctx.fillRect(v.w/2 - 5, 9, 5, 9);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(-v.w/2, -17, 4, 9);
+    ctx.fillRect(-v.w/2, 8, 4, 9);
+    ctx.restore();
+  }
+
+  function update(dt) {
+    time += dt;
+    if (toastTimer > 0) {
+      toastTimer -= dt;
+      if (toastTimer <= 0) ui.toast.style.opacity = "0";
+    }
+    if (!started) return;
+
+    if (player.reloadTimer > 0) {
+      player.reloadTimer -= dt;
+      if (player.reloadTimer <= 0) {
+        player.ammo = player.maxAmmo;
+        showToast("✅ Перезаряджено!");
+      }
+    }
+    if (player.shootCD > 0) player.shootCD -= dt;
+
+    promptAction = null;
+    ui.prompt.style.display = "none";
+
+    // Movement
+    let ix = 0, iy = 0;
+    if (keys["w"] || keys["arrowup"]) iy -= 1;
+    if (keys["s"] || keys["arrowdown"]) iy += 1;
+    if (keys["a"] || keys["arrowleft"]) ix -= 1;
+    if (keys["d"] || keys["arrowright"]) ix += 1;
+
+    if (scene === "city" && player.inVehicle) {
+      const v = player.inVehicle;
+      const accel = v.type === "boat" ? 260 : 420;
+      const maxSpd = v.type === "boat" ? 310 : 500;
+      if (iy !== 0) v.speed = Math.max(-180, Math.min(maxSpd, v.speed - iy * accel * dt));
+      else v.speed *= Math.pow(0.28, dt);
+
+      if (Math.abs(v.speed) > 10) {
+        v.angle += ix * 2.4 * dt * (v.speed >= 0 ? 1 : -1);
+      }
+      const nx = v.x + Math.cos(v.angle) * v.speed * dt;
+      const ny = v.y + Math.sin(v.angle) * v.speed * dt;
+      if (v.type === "boat") {
+        v.x = Math.max(80, Math.min(WORLD_W - 80, nx));
+        v.y = Math.max(SEA_Y + 35, Math.min(WORLD_H - 60, ny));
+      } else {
+        v.x = Math.max(60, Math.min(WORLD_W - 60, nx));
+        v.y = Math.max(60, Math.min(SEA_Y - 35, ny));
+      }
+      player.x = v.x; player.y = v.y; player.angle = v.angle;
+
+      ui.prompt.style.display = "block";
+      ui.prompt.textContent = `E — Вийти з ${v.name}`;
+      promptAction = () => {
+        player.inVehicle = null;
+        player.x = v.x + Math.cos(v.angle + Math.PI / 2) * 56;
+        player.y = Math.min(SEA_Y - 24, v.y + Math.sin(v.angle + Math.PI / 2) * 56);
+      };
+    } else {
+      const sprinting = keys["shift"] && player.stamina > 0 && (ix || iy);
+      const spd = sprinting ? 310 : 210;
+      if (sprinting) player.stamina = Math.max(0, player.stamina - 22 * dt);
+      else player.stamina = Math.min(100, player.stamina + 14 * dt);
+
+      const len = Math.hypot(ix, iy);
+      if (len > 0) {
+        ix /= len; iy /= len;
+        player.x += ix * spd * dt;
+        player.y += iy * spd * dt;
+        player.walkPhase += dt * (sprinting ? 16 : 11);
+      }
+
+      if (scene === "city") {
+        player.x = Math.max(40, Math.min(WORLD_W - 40, player.x));
+        player.y = Math.max(40, Math.min(SEA_Y + 120, player.y));
+        const camX = player.x - canvas.width / 2;
+        const camY = player.y - canvas.height / 2;
+        player.angle = Math.atan2(mouse.y + camY - player.y, mouse.x + camX - player.x);
+      } else if (scene === "walmart") {
+        player.x = Math.max(40, Math.min(WM.w - 40, player.x));
+        player.y = Math.max(40, Math.min(WM.h - 40, player.y));
+        if (len > 0) player.angle = Math.atan2(iy, ix);
+      } else if (scene === "ammu") {
+        player.x = Math.max(40, Math.min(AM.w - 40, player.x));
+        player.y = Math.max(40, Math.min(AM.h - 40, player.y));
+        if (len > 0) player.angle = Math.atan2(iy, ix);
+      }
+    }
+
+    // Scene-specific updates
+    if (scene === "city") {
+      dog.phase += dt * 4;
+      // Peds
+      peds.forEach(p => {
+        p.x += p.vx * dt; p.y += p.vy * dt; p.phase += dt * 6;
+        if (p.x < 200 || p.x > WORLD_W - 200) p.vx *= -1;
+        if (p.y < 700 || p.y > SEA_Y - 120) p.vy *= -1;
+      });
+      // Bullets
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+        if (b.life <= 0) bullets.splice(i, 1);
+      }
+      // Building doors
+      for (const b of buildings) {
+        if (!b.door) continue;
+        if (Math.hypot(player.x - b.door.x, player.y - b.door.y) < 72) {
+          if (b.id === "walmart" || b.id === "vons") {
+            ui.prompt.style.display = "block";
+            ui.prompt.textContent = `E — Увійти в ${b.name}`;
+            promptAction = () => {
+              player.returnPos = { x: b.door.x, y: b.door.y + 40 };
+              scene = "walmart"; player.x = 700; player.y = 820;
+              showToast(`Ти увійшов у ${b.name}!`);
+            };
+          } else if (b.id === "ammu") {
+            ui.prompt.style.display = "block";
+            ui.prompt.textContent = "E — Увійти в AMMU-NATION";
+            promptAction = () => {
+              player.returnPos = { x: b.door.x, y: b.door.y + 40 };
+              scene = "ammu"; player.x = 550; player.y = 640;
+              showToast("Ласкаво просимо в AMMU-NATION!");
+            };
+          }
+        }
+      }
+      // Vehicles
+      if (!player.inVehicle) {
+        for (const v of vehicles) {
+          if (Math.hypot(player.x - v.x, player.y - v.y) < 85) {
+            ui.prompt.style.display = "block";
+            ui.prompt.textContent = `E — Сісти в ${v.name}`;
+            promptAction = () => {
+              player.inVehicle = v;
+              if (v.type === "car") player.missions.droveCar = true;
+              if (v.type === "boat") player.missions.sailedBoat = true;
+              showToast(`Керування: ${v.name}`);
+            };
+          }
+        }
+      }
+    } else if (scene === "walmart") {
+      // AI shoppers
+      wmShoppers.forEach(s => {
+        const dx = s.tx - s.x, dy = s.ty - s.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 12) { s.tx = 180 + Math.random() * 820; s.ty = 160 + Math.random() * 580; }
+        else { s.x += (dx / d) * 65 * dt; s.y += (dy / d) * 65 * dt; }
+      });
+      // Shelf pick up
+      for (const sh of wmShelves) {
+        if (Math.hypot(player.x - (sh.x + sh.w / 2), player.y - (sh.y + sh.h / 2)) < 95) {
+          ui.prompt.style.display = "block";
+          ui.prompt.textContent = `E — Взяти «${sh.name}» ($${sh.price})`;
+          promptAction = () => {
+            player.basket.push(sh);
+            showToast(`+ ${sh.name} додано в кошик`);
+          };
+        }
+      }
+      // Cashiers checkout
+      for (const c of wmCashiers) {
+        if (Math.hypot(player.x - c.x, player.y - c.y) < 95 && player.basket.length > 0) {
+          const sum = player.basket.reduce((a, b) => a + b.price, 0);
+          ui.prompt.style.display = "block";
+          ui.prompt.textContent = `E — Сплатити на ${c.name} ($${sum})`;
+          promptAction = () => {
+            if (player.money < sum) return showToast("Недостатньо грошей!");
+            player.money -= sum;
+            const heal = player.basket.reduce((a, b) => a + b.hp, 0);
+            player.hp = Math.min(player.maxHp, player.hp + heal);
+            player.basket = [];
+            player.missions.boughtFood = true;
+            showToast(`✅ Оплачено $${sum}! HP +${heal}`);
+          };
+        }
+      }
+      // Exit
+      if (Math.hypot(player.x - 700, player.y - 860) < 70) {
+        ui.prompt.style.display = "block";
+        ui.prompt.textContent = "E — Вийти в місто";
+        promptAction = () => { scene = "city"; player.x = player.returnPos.x; player.y = player.returnPos.y; };
+      }
+    } else if (scene === "ammu") {
+      for (const it of amItems) {
+        if (Math.hypot(player.x - (it.x + it.w / 2), player.y - (it.y + it.h / 2)) < 95) {
+          ui.prompt.style.display = "block";
+          ui.prompt.textContent = `E — Купити ${it.name} ($${it.price})`;
+          promptAction = () => {
+            if (player.money < it.price) return showToast("Недостатньо грошей!");
+            player.money -= it.price;
+            if (it.armor) {
+              player.armor = Math.min(100, player.armor + it.armor);
+              showToast(`🛡 Броня +${it.armor}!`);
+            } else {
+              player.weapon = it.name;
+              player.ammo = it.ammo;
+              player.maxAmmo = it.ammo;
+              player.missions.boughtGun = true;
+              showToast(`🔫 Куплено: ${it.name}!`);
+            }
+          };
+        }
+      }
+      if (Math.hypot(player.x - 550, player.y - 680) < 70) {
+        ui.prompt.style.display = "block";
+        ui.prompt.textContent = "E — Вийти в місто";
+        promptAction = () => { scene = "city"; player.x = player.returnPos.x; player.y = player.returnPos.y; };
+      }
+    }
+
+    // Update HUD
+    ui.hpBar.style.width = `${player.hp}%`;
+    ui.armBar.style.width = `${player.armor}%`;
+    ui.stamBar.style.width = `${player.stamina}%`;
+    ui.money.textContent = `$${player.money}`;
+    ui.weaponName.textContent = player.weapon;
+    ui.ammo.textContent = player.maxAmmo > 0 ? `${player.ammo}/${player.maxAmmo}` : "—";
+    if (player.basket.length > 0) {
+      ui.basketHud.style.display = "block";
+      ui.basketCount.textContent = player.basket.length;
+      ui.basketSum.textContent = `$${player.basket.reduce((a, b) => a + b.price, 0)}`;
+    } else {
+      ui.basketHud.style.display = "none";
+    }
+    updateMissionText();
+  }
+
+  function renderCity() {
+    const camX = Math.max(0, Math.min(WORLD_W - canvas.width, player.x - canvas.width / 2));
+    const camY = Math.max(0, Math.min(WORLD_H - canvas.height, player.y - canvas.height / 2));
+
+    ctx.save();
+    ctx.translate(-camX, -camY);
+
+    // Grass base
+    ctx.fillStyle = "#3f6a3c";
+    ctx.fillRect(0, 0, WORLD_W, SEA_Y);
+
+    // Sand beach
+    ctx.fillStyle = "#eab308";
+    ctx.globalAlpha = 0.72;
+    ctx.fillRect(0, SEA_Y - 190, WORLD_W, 190);
+    ctx.globalAlpha = 1;
+
+    // Sea with animated waves
+    const seaGrad = ctx.createLinearGradient(0, SEA_Y, 0, WORLD_H);
+    seaGrad.addColorStop(0, "#0284c7");
+    seaGrad.addColorStop(1, "#0c4a6e");
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(0, SEA_Y, WORLD_W, WORLD_H - SEA_Y);
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 6; i++) {
+      const wy = SEA_Y + 30 + i * 75 + Math.sin(time * 2 + i) * 6;
+      ctx.beginPath(); ctx.moveTo(0, wy); ctx.lineTo(WORLD_W, wy); ctx.stroke();
+    }
+
+    // Wooden pier
+    ctx.fillStyle = "#78350f";
+    ctx.fillRect(1940, SEA_Y - 20, 90, 260);
+    ctx.fillStyle = "#92400e";
+    for (let y = SEA_Y; y < SEA_Y + 230; y += 20) ctx.fillRect(1945, y, 80, 12);
+
+    // Roads
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(0, 820, WORLD_W, 200);
+    ctx.fillRect(0, 1620, WORLD_W, 180);
+    ctx.fillRect(940, 0, 180, SEA_Y - 120);
+    ctx.fillRect(2980, 0, 180, SEA_Y - 120);
+
+    // Double yellow road lines
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, 916); ctx.lineTo(WORLD_W, 916); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 926); ctx.lineTo(WORLD_W, 926); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 1710); ctx.lineTo(WORLD_W, 1710); ctx.stroke();
+
+    // Buildings
+    for (const b of buildings) {
+      ctx.fillStyle = "rgba(0,0,0,0.32)";
+      ctx.fillRect(b.x + 12, b.y + 14, b.w, b.h);
+      ctx.fillStyle = b.color;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = b.roof;
+      ctx.fillRect(b.x, b.y, b.w, 58);
+
+      // Sign
+      ctx.fillStyle = b.id === "walmart" ? "#facc15" : b.id === "vons" ? "#ef4444" : "#f8fafc";
+      ctx.font = "900 30px Segoe UI";
+      ctx.textAlign = "center";
+      ctx.fillText(b.name, b.x + b.w / 2, b.y + b.h - 24);
+
+      if (b.door) {
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(b.door.x - 30, b.y + b.h - 14, 60, 18);
+      }
+    }
+
+    // Wife & Dog
+    ctx.fillStyle = wife.color;
+    ctx.beginPath(); ctx.arc(wife.x, wife.y, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 12px Segoe UI"; ctx.fillText("Олена", wife.x, wife.y - 18);
+    ctx.fillStyle = "#b45309";
+    ctx.beginPath(); ctx.ellipse(dog.x, dog.y + Math.sin(dog.phase) * 2, 11, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText("Рекс", dog.x, dog.y - 12);
+
+    // Peds
+    for (const p of peds) {
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 11, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Vehicles
+    for (const v of vehicles) drawSportsCar(v);
+
+    // Player (if on foot)
+    if (!player.inVehicle) drawPlayer(player.x, player.y, player.angle, player.walkPhase);
+
+    // Bullets
+    ctx.fillStyle = "#fde047";
+    for (const b of bullets) { ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill(); }
+
+    // Palms
+    for (const pt of palms) {
+      ctx.fillStyle = "rgba(0,0,0,0.2)";
+      ctx.beginPath(); ctx.arc(pt.x + 10, pt.y + 10, 32, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#15803d";
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 / 6) * i + time * 0.2;
+        ctx.beginPath();
+        ctx.ellipse(pt.x + Math.cos(a) * 22, pt.y + Math.sin(a) * 22, 22, 9, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#78350f";
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Minimap
+    mctx.clearRect(0, 0, 170, 122);
+    const sx = 170 / WORLD_W, sy = 122 / WORLD_H;
+    mctx.fillStyle = "#3f6a3c"; mctx.fillRect(0, 0, 170, SEA_Y * sy);
+    mctx.fillStyle = "#0284c7"; mctx.fillRect(0, SEA_Y * sy, 170, 122 - SEA_Y * sy);
+    for (const b of buildings) {
+      mctx.fillStyle = b.id === "walmart" ? "#facc15" : b.id === "ammu" ? "#ef4444" : "#cbd5e1";
+      mctx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
+    }
+    mctx.fillStyle = "#fff";
+    mctx.beginPath(); mctx.arc(player.x * sx, player.y * sy, 3.5, 0, Math.PI * 2); mctx.fill();
+  }
+
+  function renderWalmart() {
+    const ox = (canvas.width - WM.w) / 2;
+    const oy = (canvas.height - WM.h) / 2;
+    ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    ctx.translate(ox, oy);
+    // Checkered floor
+    for (let y = 0; y < WM.h; y += 50) {
+      for (let x = 0; x < WM.w; x += 50) {
+        ctx.fillStyle = ((x + y) / 50) % 2 === 0 ? "#e2e8f0" : "#cbd5e1";
+        ctx.fillRect(x, y, 50, 50);
+      }
+    }
+    ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 10;
+    ctx.strokeRect(0, 0, WM.w, WM.h);
+
+    // Shelves with prices
+    for (const sh of wmShelves) {
+      ctx.fillStyle = "#334155"; ctx.fillRect(sh.x, sh.y, sh.w, sh.h);
+      ctx.fillStyle = sh.color;
+      for (let x = sh.x + 14; x < sh.x + sh.w - 20; x += 36) ctx.fillRect(x, sh.y + 12, 26, 22);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 16px Segoe UI"; ctx.textAlign = "center";
+      ctx.fillText(`${sh.name} — $${sh.price}`, sh.x + sh.w / 2, sh.y + 56);
+    }
+
+    // Checkout lanes & cashiers
+    for (const c of wmCashiers) {
+      ctx.fillStyle = "#1e293b"; ctx.fillRect(c.x - 18, c.y - 45, 95, 90);
+      ctx.fillStyle = "#0ea5e9"; ctx.fillRect(c.x - 10, c.y - 35, 36, 70); // belt
+      ctx.fillStyle = "#5c3a21"; ctx.beginPath(); ctx.arc(c.x + 56, c.y, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = "bold 13px Segoe UI"; ctx.textAlign = "center";
+      ctx.fillText(c.name, c.x + 28, c.y - 54);
+    }
+
+    // AI shoppers
+    for (const s of wmShoppers) {
+      ctx.fillStyle = s.color;
+      ctx.beginPath(); ctx.arc(s.x, s.y, 12, 0, Math.PI * 2); ctx.fill();
+      if (s.basket) { ctx.fillStyle = "#facc15"; ctx.fillRect(s.x + 10, s.y - 4, 10, 10); }
+    }
+
+    // Exit door
+    ctx.fillStyle = "#16a34a"; ctx.fillRect(620, 862, 160, 38);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 18px Segoe UI"; ctx.textAlign = "center";
+    ctx.fillText("ВИХІД (E)", 700, 887);
+
+    drawPlayer(player.x, player.y, player.angle, player.walkPhase);
+    ctx.restore();
+  }
+
+  function renderAmmu() {
+    const ox = (canvas.width - AM.w) / 2;
+    const oy = (canvas.height - AM.h) / 2;
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.fillStyle = "#334155"; ctx.fillRect(0, 0, AM.w, AM.h);
+    ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 8; ctx.strokeRect(0, 0, AM.w, AM.h);
+
+    ctx.fillStyle = "#f8fafc"; ctx.font = "900 32px Segoe UI"; ctx.textAlign = "center";
+    ctx.fillText("AMMU-NATION", AM.w / 2, 70);
+
+    for (const it of amItems) {
+      ctx.fillStyle = "#1e293b"; ctx.fillRect(it.x, it.y, it.w, it.h);
+      ctx.strokeStyle = it.color; ctx.lineWidth = 3; ctx.strokeRect(it.x, it.y, it.w, it.h);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 16px Segoe UI";
+      ctx.fillText(it.name, it.x + it.w / 2, it.y + 30);
+      ctx.fillStyle = "#4ade80";
+      ctx.fillText(`$${it.price}`, it.x + it.w / 2, it.y + 54);
+    }
+
+    ctx.fillStyle = "#16a34a"; ctx.fillRect(470, 682, 160, 38);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 18px Segoe UI";
+    ctx.fillText("ВИХІД (E)", 550, 707);
+
+    drawPlayer(player.x, player.y, player.angle, player.walkPhase);
+    ctx.restore();
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (scene === "city") renderCity();
+    else if (scene === "walmart") renderWalmart();
+    else renderAmmu();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
